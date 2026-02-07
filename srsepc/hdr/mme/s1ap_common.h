@@ -26,7 +26,7 @@
 #include "srsran/asn1/liblte_mme.h"
 #include "srsran/asn1/s1ap.h"
 #include "srsran/common/security.h"
-#include <netinet/sctp.h>
+#include "srsran/common/sctp_compat.h"
 #include <string.h>
 
 namespace srsepc {

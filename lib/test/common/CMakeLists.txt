@@ -18,7 +18,7 @@
 # and at http://www.gnu.org/licenses/.
 #
 
-find_package(SCTP REQUIRED)
+find_package(SCTP)
 
 #######################################################################
 # COMMON TESTS

@@ -28,6 +28,44 @@
 
 #include "srsran/common/threads.h"
 
+#ifdef __APPLE__
+/* macOS doesn't have CPU affinity APIs - provide stub implementations */
+#include <mach/mach.h>
+#include <mach/thread_policy.h>
+
+#define CPU_SETSIZE 128
+typedef struct {
+  uint64_t bits[CPU_SETSIZE / 64];
+} cpu_set_t;
+
+#define CPU_ZERO(set) memset((set), 0, sizeof(cpu_set_t))
+#define CPU_SET(cpu, set) ((set)->bits[(cpu) / 64] |= (1ULL << ((cpu) % 64)))
+#define CPU_ISSET(cpu, set) (((set)->bits[(cpu) / 64] & (1ULL << ((cpu) % 64))) != 0)
+
+/* Stub for pthread_attr_setaffinity_np - macOS doesn't support this */
+static inline int pthread_attr_setaffinity_np(pthread_attr_t* attr, size_t size, const cpu_set_t* cpuset)
+{
+  (void)attr;
+  (void)size;
+  (void)cpuset;
+  /* macOS doesn't support thread affinity at creation time */
+  return 0;
+}
+
+/* Stub for pthread_getaffinity_np */
+static inline int pthread_getaffinity_np(pthread_t thread, size_t size, cpu_set_t* cpuset)
+{
+  (void)thread;
+  (void)size;
+  /* Return all CPUs as available since macOS doesn't support affinity */
+  CPU_ZERO(cpuset);
+  for (int i = 0; i < 8; i++) {
+    CPU_SET(i, cpuset);
+  }
+  return 0;
+}
+#endif
+
 bool threads_new_rt(pthread_t* thread, void* (*start_routine)(void*), void* arg)
 {
   return threads_new_rt_prio(thread, start_routine, arg, -1);

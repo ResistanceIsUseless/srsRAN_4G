@@ -22,6 +22,43 @@
 #ifndef SRSRAN_IPV6_H
 #define SRSRAN_IPV6_H
 
+#ifdef __APPLE__
+#include <netinet/in.h>
+#include <netinet/ip6.h>
+#include <stdint.h>
+
+// macOS uses different type names - define Linux-style types
+typedef uint8_t  __u8;
+typedef uint16_t __u16;
+typedef uint32_t __u32;
+typedef uint16_t __be16;
+
+// macOS uses struct ip6_hdr instead of struct ipv6hdr
+// Define ipv6hdr to match Linux structure layout
+struct ipv6hdr {
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  __u8 priority : 4, version : 4;
+#else
+  __u8 version : 4, priority : 4;
+#endif
+  __u8 flow_lbl[3];
+
+  __be16 payload_len;
+  __u8   nexthdr;
+  __u8   hop_limit;
+
+  struct in6_addr saddr;
+  struct in6_addr daddr;
+};
+
+struct in6_ifreq {
+  struct in6_addr ifr6_addr;
+  __u32           ifr6_prefixlen;
+  int             ifr6_ifindex;
+};
+
+#else // Linux
+
 #include <linux/in6.h>
 
 // as of glibc 2.19, the IPv6 issue seems to be fixed https://sourceware.org/bugzilla/show_bug.cgi?id=15850
@@ -59,5 +96,7 @@ struct in6_ifreq {
   int             ifr6_ifindex;
 };
 #endif
+
+#endif // __APPLE__
 
 #endif // SRSRAN_IPV6_H

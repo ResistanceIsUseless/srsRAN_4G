@@ -30,7 +30,30 @@
 #include "srsran/support/srsran_assert.h"
 
 #include <errno.h>
+#ifdef __APPLE__
+#include <netinet/ip.h>
+// Linux uses struct iphdr, macOS uses struct ip with different field names
+struct iphdr {
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  unsigned int ihl:4;
+  unsigned int version:4;
+#else
+  unsigned int version:4;
+  unsigned int ihl:4;
+#endif
+  uint8_t  tos;
+  uint16_t tot_len;
+  uint16_t id;
+  uint16_t frag_off;
+  uint8_t  ttl;
+  uint8_t  protocol;
+  uint16_t check;
+  uint32_t saddr;
+  uint32_t daddr;
+};
+#else
 #include <linux/ip.h>
+#endif
 #include <sys/socket.h>
 #include <unistd.h>
 

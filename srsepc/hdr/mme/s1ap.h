@@ -39,7 +39,7 @@
 #include "srsran/srslog/srslog.h"
 #include <arpa/inet.h>
 #include <map>
-#include <netinet/sctp.h>
+#include "srsran/common/sctp_compat.h"
 #include <set>
 #include <strings.h>
 #include <sys/socket.h>

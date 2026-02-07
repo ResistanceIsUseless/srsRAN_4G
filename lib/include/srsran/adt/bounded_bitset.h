@@ -597,9 +597,9 @@ struct formatter<srsran::bounded_bitset<N, reversed> > {
       -> decltype(std::declval<FormatContext>().out())
   {
     if (mode == hexadecimal) {
-      return s.template to_hex(ctx.out());
+      return s.to_hex(ctx.out());
     }
-    return s.template to_string(ctx.out());
+    return s.to_string(ctx.out());
   }
 };
 } // namespace fmt

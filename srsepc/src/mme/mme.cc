@@ -22,7 +22,7 @@
 #include "srsepc/hdr/mme/mme.h"
 #include <arpa/inet.h>
 #include <inttypes.h> // for printing uint64_t
-#include <netinet/sctp.h>
+#include "srsran/common/sctp_compat.h"
 #include <sys/socket.h>
 #include <sys/types.h>
 

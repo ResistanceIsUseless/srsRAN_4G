@@ -24,7 +24,7 @@
 
 #include "srsran/asn1/gtpc_ies.h"
 #include "srsran/common/common.h"
-#include <netinet/sctp.h>
+#include "srsran/common/sctp_compat.h"
 #include <queue>
 
 namespace srsepc {

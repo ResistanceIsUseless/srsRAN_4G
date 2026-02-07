@@ -25,7 +25,11 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#ifdef __APPLE__
+#include "srsran/common/macos_compat.h"
+#else
 #include <sys/timerfd.h>
+#endif
 #include <unistd.h>
 
 // Default priority for all threads below UHD threads
@@ -84,7 +88,11 @@ public:
   void set_name(const std::string& name_)
   {
     name = name_;
+#ifdef __APPLE__
+    pthread_setname_np(name.c_str());
+#else
     pthread_setname_np(pthread_self(), name.c_str());
+#endif
   }
 
   void wait_thread_finish() { pthread_join(_thread, NULL); }
@@ -108,7 +116,11 @@ protected:
 private:
   static void* thread_function_entry(void* _this)
   {
+#ifdef __APPLE__
+    pthread_setname_np(((thread*)_this)->name.c_str());
+#else
     pthread_setname_np(pthread_self(), ((thread*)_this)->name.c_str());
+#endif
     ((thread*)_this)->run_thread();
     return NULL;
   }

@@ -18,17 +18,18 @@
 # and at http://www.gnu.org/licenses/.
 #
 
-# - Try to find sctp
+# - Try to find sctp (or usrsctp on macOS)
 #
 # Once done this will define
-#  SCTP_FOUND        - System has mbedtls
-#  SCTP_INCLUDE_DIRS - The mbedtls include directories
-#  SCTP_LIBRARIES    - The mbedtls library
+#  SCTP_FOUND        - System has sctp
+#  SCTP_INCLUDE_DIRS - The sctp include directories
+#  SCTP_LIBRARIES    - The sctp library
 
 FIND_PACKAGE(PkgConfig REQUIRED)
+
+# Try kernel SCTP first
 PKG_CHECK_MODULES(PC_SCTP sctp)
 
-#find Mbedtls
 FIND_PATH(
     SCTP_INCLUDE_DIRS
     NAMES netinet/sctp.h
@@ -51,9 +52,40 @@ FIND_LIBRARY(
           /usr/lib/x86_64-linux-gnu/
 )
 
+# If not found, try usrsctp (userspace SCTP for macOS)
+if(NOT SCTP_LIBRARIES)
+    PKG_CHECK_MODULES(PC_USRSCTP usrsctp)
+
+    FIND_PATH(
+        SCTP_INCLUDE_DIRS
+        NAMES usrsctp.h
+        HINTS ${PC_USRSCTP_INCLUDEDIR}
+              /opt/homebrew/include
+              ${CMAKE_INSTALL_PREFIX}/include
+        PATHS /usr/local/include
+              /usr/include
+    )
+
+    FIND_LIBRARY(
+        SCTP_LIBRARIES
+        NAMES usrsctp
+        HINTS ${PC_USRSCTP_LIBDIR}
+              /opt/homebrew/lib
+              ${CMAKE_INSTALL_PREFIX}/lib
+        PATHS /usr/local/lib
+              /usr/lib
+    )
+endif()
+
 message(STATUS "SCTP LIBRARIES: " ${SCTP_LIBRARIES})
 message(STATUS "SCTP INCLUDE DIRS: " ${SCTP_INCLUDE_DIRS})
 
-INCLUDE(FindPackageHandleStandardArgs)
-FIND_PACKAGE_HANDLE_STANDARD_ARGS(SCTP DEFAULT_MSG SCTP_LIBRARIES SCTP_INCLUDE_DIRS)
+# On macOS without kernel SCTP, make this optional
+if(APPLE AND NOT SCTP_LIBRARIES)
+    message(STATUS "SCTP not found on macOS - some tests will be disabled")
+    set(SCTP_FOUND FALSE)
+else()
+    INCLUDE(FindPackageHandleStandardArgs)
+    FIND_PACKAGE_HANDLE_STANDARD_ARGS(SCTP DEFAULT_MSG SCTP_LIBRARIES SCTP_INCLUDE_DIRS)
+endif()
 MARK_AS_ADVANCED(SCTP_LIBRARIES SCTP_INCLUDE_DIRS)

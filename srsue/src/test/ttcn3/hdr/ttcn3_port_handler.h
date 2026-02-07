@@ -34,7 +34,7 @@
 #include "ttcn3_common.h"
 #include <arpa/inet.h>
 #include <fcntl.h>
-#include <netinet/sctp.h>
+#include "srsran/common/sctp_compat.h"
 
 class ttcn3_port_handler : public epoll_handler
 {

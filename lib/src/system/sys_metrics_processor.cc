@@ -22,7 +22,16 @@
 #include "srsran/system/sys_metrics_processor.h"
 #include <fstream>
 #include <sstream>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <mach/mach_host.h>
+#include <mach/processor_info.h>
+#include <mach/task.h>
+#include <sys/sysctl.h>
+#include <sys/types.h>
+#else
 #include <sys/sysinfo.h>
+#endif
 #include <unistd.h>
 
 using namespace srsran;
@@ -39,6 +48,42 @@ sys_metrics_processor::sys_metrics_processor(srslog::basic_logger& logger) : log
 
 sys_metrics_processor::proc_stats_info::proc_stats_info()
 {
+#ifdef __APPLE__
+  /* macOS: Use mach APIs to get process stats */
+  pid = getpid();
+  utime = 0;
+  stime = 0;
+  num_threads = 0;
+  vsize = 0;
+  rss = 0;
+
+  struct task_basic_info_64 t_info;
+  mach_msg_type_number_t t_info_count = TASK_BASIC_INFO_64_COUNT;
+
+  if (task_info(mach_task_self(), TASK_BASIC_INFO_64, (task_info_t)&t_info, &t_info_count) == KERN_SUCCESS) {
+    vsize = t_info.virtual_size;
+    rss = t_info.resident_size;
+  }
+
+  struct task_thread_times_info thread_info_data;
+  mach_msg_type_number_t thread_info_count = TASK_THREAD_TIMES_INFO_COUNT;
+
+  if (task_info(mach_task_self(), TASK_THREAD_TIMES_INFO, (task_info_t)&thread_info_data, &thread_info_count) == KERN_SUCCESS) {
+    utime = thread_info_data.user_time.seconds * ticks_per_second +
+            thread_info_data.user_time.microseconds * ticks_per_second / 1000000;
+    stime = thread_info_data.system_time.seconds * ticks_per_second +
+            thread_info_data.system_time.microseconds * ticks_per_second / 1000000;
+  }
+
+  /* Get thread count */
+  thread_array_t thread_list;
+  mach_msg_type_number_t thread_count;
+  if (task_threads(mach_task_self(), &thread_list, &thread_count) == KERN_SUCCESS) {
+    num_threads = thread_count;
+    vm_deallocate(mach_task_self(), (vm_address_t)thread_list, thread_count * sizeof(thread_t));
+  }
+#else
+  /* Linux: Read from /proc/self/stat */
   std::string line;
   {
     std::ifstream file("/proc/self/stat");
@@ -56,6 +101,7 @@ sys_metrics_processor::proc_stats_info::proc_stats_info()
       sigignore >> sigcatch >> wchan >> nswap >> cnswap >> exit_signal >> processor >> rt_priority >> policy >>
       delaycct_blkio_ticks >> guest_time >> cguest_time >> start_data >> end_data >> start_brk >> arg_start >>
       arg_end >> env_start >> env_end >> exit_code;
+#endif
 }
 
 /// Returns a null sys_metrics_t with the cpu count field filled.
@@ -140,6 +186,33 @@ void sys_metrics_processor::calculate_cpu_metrics(sys_metrics_t& metrics, float 
 
   metrics.cpu_count = cpu_count;
 
+#ifdef __APPLE__
+  /* macOS: Use host_processor_info to get CPU statistics */
+  processor_cpu_load_info_t cpu_load;
+  mach_msg_type_number_t cpu_msg_count;
+  natural_t processor_count;
+
+  if (host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &processor_count,
+                          (processor_info_array_t*)&cpu_load, &cpu_msg_count) == KERN_SUCCESS) {
+    for (natural_t i = 0; i < processor_count && i < cpu_count; i++) {
+      uint64_t total = cpu_load[i].cpu_ticks[CPU_STATE_USER] +
+                       cpu_load[i].cpu_ticks[CPU_STATE_SYSTEM] +
+                       cpu_load[i].cpu_ticks[CPU_STATE_IDLE] +
+                       cpu_load[i].cpu_ticks[CPU_STATE_NICE];
+
+      uint64_t idle = cpu_load[i].cpu_ticks[CPU_STATE_IDLE];
+
+      if (total > 0) {
+        float idle_pct = (float)idle / (float)total;
+        metrics.cpu_load[i] = (1.0f - idle_pct) * 100.0f;
+      } else {
+        metrics.cpu_load[i] = 0.f;
+      }
+    }
+    vm_deallocate(mach_task_self(), (vm_address_t)cpu_load, cpu_msg_count * sizeof(*cpu_load));
+  }
+#else
+  /* Linux: Read from /proc/stat */
   std::ifstream file("/proc/stat");
   std::string   line;
 
@@ -170,6 +243,7 @@ void sys_metrics_processor::calculate_cpu_metrics(sys_metrics_t& metrics, float 
       last_cpu_thread[index] = std::move(tmp);
     }
   }
+#endif
 }
 
 /// Sets the memory parameters of the given metrics to zero.
@@ -195,6 +269,33 @@ static int32_t read_memory_value_from_line(const std::string& line)
 
 static void calculate_percentage_memory(sys_metrics_t& metrics)
 {
+#ifdef __APPLE__
+  /* macOS: Use sysctl and mach APIs for memory info */
+  int64_t total_mem = 0;
+  size_t size = sizeof(total_mem);
+  if (sysctlbyname("hw.memsize", &total_mem, &size, NULL, 0) != 0) {
+    set_mem_to_zero(metrics);
+    return;
+  }
+
+  vm_statistics64_data_t vm_stats;
+  mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+  if (host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&vm_stats, &count) == KERN_SUCCESS) {
+    uint64_t page_size = sysconf(_SC_PAGESIZE);
+    uint64_t free_mem = (uint64_t)(vm_stats.free_count + vm_stats.inactive_count) * page_size;
+    uint64_t used_mem = total_mem - free_mem;
+
+    uint32_t total_kB = (uint32_t)(total_mem / 1024);
+    metrics.process_realmem = (metrics.process_realmem_kB <= total_kB)
+                                  ? 100.f * (float(metrics.process_realmem_kB) / float(total_kB))
+                                  : 0;
+    metrics.system_mem = (float(used_mem) / float(total_mem)) * 100.f;
+  } else {
+    metrics.process_realmem = 0;
+    metrics.system_mem = 0;
+  }
+#else
+  /* Linux: Read from /proc/meminfo */
   std::ifstream file("/proc/meminfo");
   std::string   line;
 
@@ -239,10 +340,25 @@ static void calculate_percentage_memory(sys_metrics_t& metrics)
   metrics.system_mem =
       (1.f - float(m_info.buffers_kB + m_info.cached_kB + m_info.free_kB + m_info.slab_kB) / float(m_info.total_kB)) *
       100.f;
+#endif
 }
 
 void sys_metrics_processor::calculate_mem_usage(sys_metrics_t& metrics) const
 {
+#ifdef __APPLE__
+  /* macOS: Use mach APIs for process memory info */
+  struct task_basic_info_64 t_info;
+  mach_msg_type_number_t t_info_count = TASK_BASIC_INFO_64_COUNT;
+
+  if (task_info(mach_task_self(), TASK_BASIC_INFO_64, (task_info_t)&t_info, &t_info_count) == KERN_SUCCESS) {
+    metrics.process_virtualmem_kB = (int32_t)(t_info.virtual_size / 1024);
+    metrics.process_realmem_kB = (int32_t)(t_info.resident_size / 1024);
+  } else {
+    set_mem_to_zero(metrics);
+    return;
+  }
+#else
+  /* Linux: Read from /proc/self/status */
   std::ifstream file("/proc/self/status");
   std::string   line;
 
@@ -265,6 +381,7 @@ void sys_metrics_processor::calculate_mem_usage(sys_metrics_t& metrics) const
       continue;
     }
   }
+#endif
 
   // Now calculate the memory usage in percentage.
   calculate_percentage_memory(metrics);

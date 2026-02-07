@@ -29,9 +29,13 @@
 #include <atomic>
 #include <functional>
 #include <signal.h>
+#ifdef __APPLE__
+#include "srsran/common/macos_compat.h"
+#else
 #include <sys/epoll.h>
 #include <sys/signalfd.h>
 #include <sys/timerfd.h>
+#endif
 #include <unistd.h>
 
 ///< A virtual interface to handle epoll events (used by timer and port handler)

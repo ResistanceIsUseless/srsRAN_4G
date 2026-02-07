@@ -24,6 +24,11 @@
 #include <sys/resource.h>
 #include <thread>
 
+/* macOS doesn't have RUSAGE_THREAD, use RUSAGE_SELF as fallback */
+#ifndef RUSAGE_THREAD
+#define RUSAGE_THREAD RUSAGE_SELF
+#endif
+
 using namespace srslog;
 
 static constexpr unsigned num_iterations       = 4000;

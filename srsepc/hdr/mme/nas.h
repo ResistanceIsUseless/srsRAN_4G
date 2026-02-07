@@ -28,7 +28,7 @@
 #include "srsran/common/security.h"
 #include "srsran/interfaces/epc_interfaces.h"
 #include "srsran/srslog/srslog.h"
-#include <netinet/sctp.h>
+#include "srsran/common/sctp_compat.h"
 
 namespace srsepc {
 

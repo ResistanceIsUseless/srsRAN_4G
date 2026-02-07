@@ -25,7 +25,7 @@
 #include "srsran/common/security.h"
 #include <cmath>
 #include <inttypes.h> // for printing uint64_t
-#include <netinet/sctp.h>
+#include "srsran/common/sctp_compat.h"
 #include <sys/timerfd.h>
 #include <time.h>
 

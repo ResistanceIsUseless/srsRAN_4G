@@ -26,7 +26,7 @@
 #include "srsran/asn1/s1ap.h"
 #include "srsran/common/buffer_pool.h"
 #include "srsran/common/common.h"
-#include <netinet/sctp.h>
+#include "srsran/common/sctp_compat.h"
 
 namespace srsepc {
 

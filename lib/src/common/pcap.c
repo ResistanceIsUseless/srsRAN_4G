@@ -21,7 +21,16 @@
 
 #include "srsran/common/pcap.h"
 #include <arpa/inet.h>
+#ifdef __APPLE__
+#include <netinet/udp.h>
+/* macOS uses BSD-style udphdr field names */
+#define dest   uh_dport
+#define source uh_sport
+#define len    uh_ulen
+#define check  uh_sum
+#else
 #include <linux/udp.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <sys/time.h>

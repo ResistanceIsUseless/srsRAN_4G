@@ -20,8 +20,8 @@
  */
 
 #include "srsran/common/network_utils.h"
+#include "srsran/common/sctp_compat.h"
 
-#include <netinet/sctp.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h> // for the pipe
@@ -220,6 +220,7 @@ bool reuse_addr(int fd)
   return true;
 }
 
+#ifndef __APPLE__
 bool sctp_subscribe_to_events(int fd)
 {
   if (fd < 0) {
@@ -305,6 +306,24 @@ bool sctp_set_init_msg_opts(int fd, int init_max_attempts, int max_init_timeo)
   }
   return true;
 }
+#else
+/* macOS stub implementations - SCTP not supported */
+bool sctp_subscribe_to_events(int fd)
+{
+  srslog::fetch_basic_logger(LOGSERVICE).error("SCTP not supported on macOS");
+  return false;
+}
+bool sctp_set_rto_opts(int fd, int rto_max)
+{
+  srslog::fetch_basic_logger(LOGSERVICE).error("SCTP not supported on macOS");
+  return false;
+}
+bool sctp_set_init_msg_opts(int fd, int init_max_attempts, int max_init_timeo)
+{
+  srslog::fetch_basic_logger(LOGSERVICE).error("SCTP not supported on macOS");
+  return false;
+}
+#endif /* __APPLE__ */
 } // namespace net_utils
 
 /********************************************
@@ -594,6 +613,7 @@ void socket_manager::run_thread()
  *                 Rx Multisocket Task Types
  **************************************************************/
 
+#ifndef __APPLE__
 class sctp_recvmsg_pdu_task
 {
 public:
@@ -646,6 +666,13 @@ socket_manager_itf::recv_callback_t
 make_sctp_sdu_handler(srslog::basic_logger& logger, srsran::task_queue_handle& queue, sctp_recv_callback_t rx_callback)
 {
   return socket_manager_itf::recv_callback_t(sctp_recvmsg_pdu_task(logger, queue, std::move(rx_callback)));
+#else
+socket_manager_itf::recv_callback_t
+make_sctp_sdu_handler(srslog::basic_logger& logger, srsran::task_queue_handle& queue, sctp_recv_callback_t rx_callback)
+{
+  logger.error("SCTP not supported on macOS");
+  return socket_manager_itf::recv_callback_t();
+#endif
 }
 
 /**
