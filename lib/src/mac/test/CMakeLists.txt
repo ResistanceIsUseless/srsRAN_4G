@@ -23,7 +23,11 @@ target_link_libraries(pdu_test srsran_phy srsran_common srsran_mac ${CMAKE_THREA
 add_test(pdu_test pdu_test)
 
 add_executable(mac_pcap_test mac_pcap_test.cc)
-target_link_libraries(mac_pcap_test srsran_common srsran_mac ${SCTP_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+if(APPLE)
+  target_link_libraries(mac_pcap_test srsran_common srsran_mac sctp_stub ${CMAKE_THREAD_LIBS_INIT})
+else()
+  target_link_libraries(mac_pcap_test srsran_common srsran_mac ${SCTP_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+endif()
 add_test(mac_pcap_test mac_pcap_test)
 
 add_executable(mac_pdu_nr_test mac_pdu_nr_test.cc)

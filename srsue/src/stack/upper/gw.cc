@@ -27,14 +27,43 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <linux/if_tun.h>
-#include <linux/ip.h>
-#include <linux/netlink.h>
-#include <linux/rtnetlink.h>
 #include <netinet/in.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+#ifdef __APPLE__
+#include "srsran/common/tun_compat.h"
+#include "srsran/common/netlink_compat.h"
+#include <netinet/ip.h>
+#include <ifaddrs.h>
+/* macOS uses struct ip instead of struct iphdr */
+struct iphdr {
+  unsigned int  ihl : 4;
+  unsigned int  version : 4;
+  uint8_t       tos;
+  uint16_t      tot_len;
+  uint16_t      id;
+  uint16_t      frag_off;
+  uint8_t       ttl;
+  uint8_t       protocol;
+  uint16_t      check;
+  uint32_t      saddr;
+  uint32_t      daddr;
+};
+/* macOS doesn't have setns - stub it out */
+#define CLONE_NEWNET 0
+static inline int setns(int fd, int nstype) { (void)fd; (void)nstype; errno = ENOTSUP; return -1; }
+/* macOS uses SIOCGIFINDEX instead of SIOGIFINDEX */
+#ifndef SIOGIFINDEX
+#define SIOGIFINDEX SIOCGIFINDEX
+#endif
+#else
+#include <linux/if_tun.h>
+#include <linux/ip.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
+#endif
 
 namespace srsue {
 
@@ -420,6 +449,18 @@ int gw::init_if(char* err_str)
   }
 
   // Construct the TUN device
+#ifdef __APPLE__
+  char ifname[IFNAMSIZ];
+  tun_fd = open_tun_device(args.tun_dev_name.c_str(), ifname);
+  if (tun_fd < 0) {
+    err_str = strerror(errno);
+    logger.error("Failed to open TUN device: %s", err_str);
+    return SRSRAN_ERROR_CANT_START;
+  }
+  logger.info("TUN file descriptor = %d, interface = %s", tun_fd, ifname);
+  memset(&ifr, 0, sizeof(ifr));
+  strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+#else
   tun_fd = open("/dev/net/tun", O_RDWR);
   logger.info("TUN file descriptor = %d", tun_fd);
   if (0 > tun_fd) {
@@ -439,6 +480,7 @@ int gw::init_if(char* err_str)
     close(tun_fd);
     return SRSRAN_ERROR_CANT_START;
   }
+#endif
 
   // Bring up the interface
   sock = socket(AF_INET, SOCK_DGRAM, 0);
@@ -493,6 +535,29 @@ int gw::setup_if_addr4(uint32_t ip_addr, char* err_str)
       close(tun_fd);
       return SRSRAN_ERROR_CANT_START;
     }
+
+    // Set netmask
+#ifdef __APPLE__
+    // macOS: use ifr_addr for netmask with SIOCSIFNETMASK
+    struct ifreq ifr_mask;
+    memset(&ifr_mask, 0, sizeof(ifr_mask));
+    strncpy(ifr_mask.ifr_name, ifr.ifr_name, IFNAMSIZ - 1);
+    ifr_mask.ifr_addr.sa_family = AF_INET;
+    if (inet_pton(AF_INET, args.tun_dev_netmask.c_str(),
+                  &((struct sockaddr_in*)&ifr_mask.ifr_addr)->sin_addr.s_addr) != 1) {
+      logger.error("Invalid tun_dev_netmask: %s", args.tun_dev_netmask.c_str());
+      srsran::console("Invalid tun_dev_netmask: %s\n", args.tun_dev_netmask.c_str());
+      perror("inet_pton");
+      return SRSRAN_ERROR_CANT_START;
+    }
+    if (0 > ioctl(sock, SIOCSIFNETMASK, &ifr_mask)) {
+      err_str = strerror(errno);
+      logger.debug("Failed to set socket netmask: %s", err_str);
+      close(tun_fd);
+      return SRSRAN_ERROR_CANT_START;
+    }
+#else
+    // Linux: use ifr_netmask
     ifr.ifr_netmask.sa_family = AF_INET;
     if (inet_pton(ifr.ifr_netmask.sa_family,
                   args.tun_dev_netmask.c_str(),
@@ -508,6 +573,7 @@ int gw::setup_if_addr4(uint32_t ip_addr, char* err_str)
       close(tun_fd);
       return SRSRAN_ERROR_CANT_START;
     }
+#endif
     current_ip_addr = ip_addr;
   }
   return SRSRAN_SUCCESS;
@@ -537,6 +603,30 @@ int gw::setup_if_addr6(uint8_t* ipv6_if_id, char* err_str)
     if (sock > 0) {
       close(sock);
     }
+
+#ifdef __APPLE__
+    // On macOS, use ifconfig command to set IPv6 address
+    if (inet_pton(AF_INET6, "fe80::", (void*)&sai.sin6_addr) <= 0) {
+      logger.error("Bad address");
+      return SRSRAN_ERROR_CANT_START;
+    }
+    memcpy(&sai.sin6_addr.s6_addr[8], ipv6_if_id, 8);
+
+    char addr_str[INET6_ADDRSTRLEN];
+    char cmd[256];
+    if (inet_ntop(AF_INET6, &sai.sin6_addr, addr_str, sizeof(addr_str)) == NULL) {
+      logger.error("Failed to convert IPv6 address to string");
+      return SRSRAN_ERROR_CANT_START;
+    }
+
+    snprintf(cmd, sizeof(cmd), "/sbin/ifconfig %s inet6 %s prefixlen 64", ifr.ifr_name, addr_str);
+    if (system(cmd) != 0) {
+      err_str = strerror(errno);
+      logger.error("Could not set IPv6 Link local address. Error %s", err_str);
+      return SRSRAN_ERROR_CANT_START;
+    }
+#else
+    // Linux implementation
     // Setup the IP address
     sock                   = socket(AF_INET6, SOCK_DGRAM, 0);
     ifr.ifr_addr.sa_family = AF_INET6;
@@ -547,8 +637,8 @@ int gw::setup_if_addr6(uint8_t* ipv6_if_id, char* err_str)
     }
 
     memcpy(&sai.sin6_addr.s6_addr[8], ipv6_if_id, 8);
-    if (ioctl(sock, SIOGIFINDEX, &ifr) < 0) {
-      perror("SIOGIFINDEX");
+    if (ioctl(sock, SIOCGIFINDEX, &ifr) < 0) {
+      perror("SIOCGIFINDEX");
       return SRSRAN_ERROR_CANT_START;
     }
     ifr6.ifr6_ifindex   = ifr.ifr_ifindex;
@@ -560,6 +650,7 @@ int gw::setup_if_addr6(uint8_t* ipv6_if_id, char* err_str)
       logger.error("Could not set IPv6 Link local address. Error %s", err_str);
       return SRSRAN_ERROR_CANT_START;
     }
+#endif
 
     for (int i = 0; i < 8; i++) {
       current_if_id[i] = ipv6_if_id[i];
@@ -571,6 +662,46 @@ int gw::setup_if_addr6(uint8_t* ipv6_if_id, char* err_str)
 
 bool gw::find_ipv6_addr(struct in6_addr* in6_out)
 {
+  logger.debug("Trying to obtain IPv6 addr of %s interface", args.tun_dev_name.c_str());
+
+#ifdef __APPLE__
+  // Use getifaddrs on macOS
+  struct ifaddrs *ifaddr, *ifa;
+  bool found = false;
+
+  if (getifaddrs(&ifaddr) == -1) {
+    logger.error("getifaddrs failed: %s", strerror(errno));
+    return false;
+  }
+
+  for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
+    if (ifa->ifa_addr == NULL) {
+      continue;
+    }
+
+    // Check if this is the interface we're looking for and it's IPv6
+    if (strcmp(ifa->ifa_name, args.tun_dev_name.c_str()) == 0 && ifa->ifa_addr->sa_family == AF_INET6) {
+      struct sockaddr_in6* sin6 = (struct sockaddr_in6*)ifa->ifa_addr;
+
+      // Check if it's a link-local address (fe80::)
+      if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr)) {
+        memcpy(in6_out, &sin6->sin6_addr, sizeof(struct in6_addr));
+        found = true;
+        break;
+      }
+    }
+  }
+
+  freeifaddrs(ifaddr);
+
+  if (!found) {
+    logger.error("Could not find link-local IPv6 address on %s", args.tun_dev_name.c_str());
+  }
+
+  return found;
+
+#else
+  // Linux implementation using netlink
   int               n, rtattrlen, fd = -1;
   unsigned int      if_index;
   struct rtattr *   rta, *rtatp;
@@ -583,8 +714,6 @@ bool gw::find_ipv6_addr(struct in6_addr* in6_out)
     struct ifaddrmsg r;
     char             buf[1024];
   } req;
-
-  logger.debug("Trying to obtain IPv6 addr of %s interface", args.tun_dev_name.c_str());
 
   // Get Interface Index
   if_index = if_nametoindex(args.tun_dev_name.c_str());
@@ -634,7 +763,7 @@ bool gw::find_ipv6_addr(struct in6_addr* in6_out)
 
   // Parse the reply
   for (nlmp = (struct nlmsghdr*)buf; NLMSG_OK(nlmp, n); nlmp = NLMSG_NEXT(nlmp, n)) {
-    // Chack NL message type
+    // Check NL message type
     if (nlmp->nlmsg_type == NLMSG_DONE) {
       logger.error("Reach end of NETLINK message without finding IPv6 address.");
       goto err_out;
@@ -672,10 +801,31 @@ err_out:
 out:
   close(fd);
   return true;
+#endif
 }
 
 void gw::del_ipv6_addr(struct in6_addr* in6p)
 {
+#ifdef __APPLE__
+  // Use ifconfig command on macOS to delete IPv6 address
+  char addr_str[INET6_ADDRSTRLEN];
+  char cmd[256];
+
+  if (inet_ntop(AF_INET6, in6p, addr_str, sizeof(addr_str)) == NULL) {
+    logger.error("Failed to convert IPv6 address to string");
+    return;
+  }
+
+  snprintf(cmd, sizeof(cmd), "/sbin/ifconfig %s inet6 %s delete 2>/dev/null",
+           args.tun_dev_name.c_str(), addr_str);
+
+  int ret = system(cmd);
+  if (ret != 0) {
+    logger.debug("Failed to delete IPv6 address %s from %s (may not exist)", addr_str, args.tun_dev_name.c_str());
+  }
+
+#else
+  // Linux implementation using netlink
   int          status, fd = -1;
   unsigned int if_index;
   struct {
@@ -727,5 +877,6 @@ out:
   if (fd >= 0) {
     close(fd);
   }
+#endif
 }
 } // namespace srsue

@@ -258,7 +258,11 @@ int pcsc_usim::scard::init(usim_args_t* args)
     return ret_value;
   }
 
+#ifdef __APPLE__
+  uint32_t len = 0;
+#else
   unsigned long len = 0;
+#endif
   ret               = SCardListReaders(scard_context, NULL, NULL, &len);
   if (ret != SCARD_S_SUCCESS) {
     logger.error("SCardListReaders(): %s", pcsc_stringify_error(ret));
@@ -553,7 +557,11 @@ int pcsc_usim::scard::select_file(unsigned short file_id, unsigned char* buf, si
 long pcsc_usim::scard::transmit(unsigned char* _send, size_t send_len, unsigned char* _recv, size_t* recv_len)
 {
   long          ret;
+#ifdef __APPLE__
+  uint32_t      rlen;
+#else
   unsigned long rlen;
+#endif
 
   logger.debug(_send, send_len, "SCARD: scard_transmit: send");
   rlen      = *recv_len;

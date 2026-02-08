@@ -262,8 +262,13 @@ endif(BUILD_STATIC)
 set(BOOST_REQUIRED_COMPONENTS
   program_options
 )
-if(UHD_FOUND) # Ubuntu 18.04 requires component 'system' to link UHD
-  list(APPEND BOOST_REQUIRED_COMPONENTS "system")
+# Boost 1.69+ made 'system' header-only
+# On macOS with Boost 1.89+, system is not needed
+# On Linux or older Boost, add it when UHD is present
+if(UHD_FOUND)
+  if(NOT APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND BOOST_REQUIRED_COMPONENTS "system")
+  endif()
 endif(UHD_FOUND)
 if(UNIX AND EXISTS "/usr/lib64")
   list(APPEND BOOST_LIBRARYDIR "/usr/lib64") #fedora 64-bit fix

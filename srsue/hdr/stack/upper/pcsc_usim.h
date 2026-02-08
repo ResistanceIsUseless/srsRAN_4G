@@ -187,7 +187,11 @@ private:
 
     SCARDCONTEXT          scard_context;
     SCARDHANDLE           scard_handle;
+#ifdef __APPLE__
+    uint32_t              scard_protocol;
+#else
     long unsigned         scard_protocol;
+#endif
     sim_types_t           sim_type;
     bool                  pin1_needed;
     srslog::basic_logger& logger;

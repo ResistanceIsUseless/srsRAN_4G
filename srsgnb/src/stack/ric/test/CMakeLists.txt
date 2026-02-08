@@ -19,6 +19,10 @@
 #
 
 add_executable(e2ap_test e2ap_test.cc)
-target_link_libraries(e2ap_test srsran_common  ric_e2 srsgnb_ric srsenb_upper  srsgnb_stack  ${SCTP_LIBRARIES})
+if(APPLE)
+  target_link_libraries(e2ap_test srsran_common  ric_e2 srsgnb_ric srsenb_upper  srsgnb_stack  sctp_stub)
+else()
+  target_link_libraries(e2ap_test srsran_common  ric_e2 srsgnb_ric srsenb_upper  srsgnb_stack  ${SCTP_LIBRARIES})
+endif()
 
 add_test(e2ap_test e2ap_test)

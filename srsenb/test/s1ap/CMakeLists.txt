@@ -19,5 +19,9 @@
 #
 
 add_executable(s1ap_test s1ap_test.cc)
-target_link_libraries(s1ap_test srsran_common s1ap_asn1 srsenb_s1ap srsenb_upper s1ap_asn1 ${SCTP_LIBRARIES} ${ATOMIC_LIBS})
+if(APPLE)
+  target_link_libraries(s1ap_test srsran_common s1ap_asn1 srsenb_s1ap srsenb_upper s1ap_asn1 sctp_stub ${ATOMIC_LIBS})
+else()
+  target_link_libraries(s1ap_test srsran_common s1ap_asn1 srsenb_s1ap srsenb_upper s1ap_asn1 ${SCTP_LIBRARIES} ${ATOMIC_LIBS})
+endif()
 add_test(s1ap_test s1ap_test)

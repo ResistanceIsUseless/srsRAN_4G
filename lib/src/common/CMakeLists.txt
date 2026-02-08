@@ -50,6 +50,12 @@ set(SOURCES arch_select.cc
             zuc.cc
             s3g.cc)
 
+# On macOS, create a stub SCTP library since kernel SCTP is not available
+if(APPLE)
+    add_library(sctp_stub STATIC sctp_stub.c)
+    target_include_directories(sctp_stub PUBLIC ${CMAKE_SOURCE_DIR}/lib/include)
+endif()
+
 # Avoid warnings caused by libmbedtls about deprecated functions
 set_source_files_properties(security.cc PROPERTIES COMPILE_FLAGS -Wno-deprecated-declarations)
 
@@ -60,7 +66,14 @@ add_dependencies(srsran_common gen_build_info)
 add_executable(arch_select arch_select.cc)
 
 target_include_directories(srsran_common PUBLIC ${SEC_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR} ${BACKWARD_INCLUDE_DIRS})
-target_link_libraries(srsran_common srsran_phy support srslog ${SEC_LIBRARIES} ${BACKWARD_LIBRARIES} ${SCTP_LIBRARIES})
+
+# On macOS, link the stub SCTP library; on Linux, link the real one
+if(APPLE)
+    target_link_libraries(srsran_common srsran_phy support srslog ${SEC_LIBRARIES} ${BACKWARD_LIBRARIES} sctp_stub)
+else()
+    target_link_libraries(srsran_common srsran_phy support srslog ${SEC_LIBRARIES} ${BACKWARD_LIBRARIES} ${SCTP_LIBRARIES})
+endif()
+
 target_compile_definitions(srsran_common PRIVATE ${BACKWARD_DEFINITIONS})
 
 install(TARGETS srsran_common DESTINATION ${LIBRARY_DIR} OPTIONAL)

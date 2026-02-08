@@ -60,28 +60,28 @@ void usage(char* prog)
 void parse_args(int argc, char** argv)
 {
   int opt;
-  while ((opt = getopt(argc, argv, "agrnvfoA")) != -1) {
+  while ((opt = getopt(argc, argv, "a:g:r:n:vf:o:A:")) != -1) {
     switch (opt) {
       case 'o':
-        output_file_name = argv[optind];
+        output_file_name = optarg;
         break;
       case 'a':
-        rf_args = argv[optind];
+        rf_args = optarg;
         break;
       case 'g':
-        rf_gain = strtof(argv[optind], NULL);
+        rf_gain = strtof(optarg, NULL);
         break;
       case 'r':
-        rf_rate = strtof(argv[optind], NULL);
+        rf_rate = strtof(optarg, NULL);
         break;
       case 'f':
-        rf_freq = strtof(argv[optind], NULL);
+        rf_freq = strtof(optarg, NULL);
         break;
       case 'n':
-        nof_samples = (int)strtol(argv[optind], NULL, 10);
+        nof_samples = (int)strtol(optarg, NULL, 10);
         break;
       case 'A':
-        nof_rx_antennas = (int)strtol(argv[optind], NULL, 10);
+        nof_rx_antennas = (int)strtol(optarg, NULL, 10);
         break;
       case 'v':
         increase_srsran_verbose_level();

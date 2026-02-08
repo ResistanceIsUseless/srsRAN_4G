@@ -67,42 +67,42 @@ void usage(char* prog)
 void parse_args(int argc, char** argv)
 {
   int opt;
-  while ((opt = getopt(argc, argv, "adegpnmvfolA")) != -1) {
+  while ((opt = getopt(argc, argv, "a:d:eg:p:n:mvf:o:l:A:")) != -1) {
     switch (opt) {
       case 'o':
-        output_file_name = argv[optind];
+        output_file_name = optarg;
         break;
       case 'a':
-        strncpy(rf_args, argv[optind], 63);
+        strncpy(rf_args, optarg, 63);
         rf_args[63] = '\0';
         break;
       case 'd':
-        strncpy(rf_devname, argv[optind], 63);
+        strncpy(rf_devname, optarg, 63);
         rf_devname[63] = '\0';
         break;
       case 'e':
         use_standard_lte_rates = true;
         break;
       case 'g':
-        rf_gain = strtof(argv[optind], NULL);
+        rf_gain = strtof(optarg, NULL);
         break;
       case 'p':
-        nof_prb = (int)strtol(argv[optind], NULL, 10);
+        nof_prb = (int)strtol(optarg, NULL, 10);
         break;
       case 'f':
-        rf_freq = strtof(argv[optind], NULL);
+        rf_freq = strtof(optarg, NULL);
         break;
       case 'n':
-        nof_subframes = (int)strtol(argv[optind], NULL, 10);
+        nof_subframes = (int)strtol(optarg, NULL, 10);
         break;
       case 'm':
         sync_mode = SYNC_MODE_GNSS;
         break;
       case 'l':
-        N_id_2 = (int)strtol(argv[optind], NULL, 10);
+        N_id_2 = (int)strtol(optarg, NULL, 10);
         break;
       case 'A':
-        nof_rx_antennas = (uint32_t)strtol(argv[optind], NULL, 10);
+        nof_rx_antennas = (uint32_t)strtol(optarg, NULL, 10);
         break;
       case 'v':
         increase_srsran_verbose_level();

@@ -26,9 +26,7 @@ extern "C" {
 #include "srsran/config.h"
 }
 
-#include <linux/ip.h>
-#include <linux/tcp.h>
-#include <linux/udp.h>
+#include "tft_packet_filter_compat.h"
 
 namespace srsue {
 
@@ -249,7 +247,7 @@ bool tft_packet_filter_t::match_ip(const srsran::unique_byte_buffer_t& pdu)
     if (filter_contains(IPV6_REMOTE_ADDR_FLAG | IPV6_REMOTE_ADDR_LENGTH_FLAG)) {
       bool match = true;
       for (int i = 0; i < ipv6_remote_addr_length; i++) {
-        match &= ((ipv6_remote_addr[i] ^ ip6_pkt->daddr.in6_u.u6_addr8[i]) & ipv6_remote_addr_mask[i]) == 0;
+        match &= ((ipv6_remote_addr[i] ^ ip6_pkt->daddr.__u6_addr.__u6_addr8[i]) & ipv6_remote_addr_mask[i]) == 0;
         if (!match) {
           return false;
         }
@@ -326,12 +324,12 @@ bool tft_packet_filter_t::match_port(const srsran::unique_byte_buffer_t& pdu)
       case UDP_PROTOCOL:
         udp_pkt = (struct udphdr*)&pdu->msg[ip_pkt->ihl * 4];
         if (active_filters & SINGLE_LOCAL_PORT_FLAG) {
-          if (udp_pkt->source != single_local_port) {
+          if (get_udp_source(udp_pkt) != single_local_port) {
             return false;
           }
         }
         if (active_filters & SINGLE_REMOTE_PORT_FLAG) {
-          if (udp_pkt->dest != single_remote_port) {
+          if (get_udp_dest(udp_pkt) != single_remote_port) {
             return false;
           }
         }
@@ -339,12 +337,12 @@ bool tft_packet_filter_t::match_port(const srsran::unique_byte_buffer_t& pdu)
       case TCP_PROTOCOL:
         tcp_pkt = (struct tcphdr*)&pdu->msg[ip_pkt->ihl * 4];
         if (active_filters & SINGLE_LOCAL_PORT_FLAG) {
-          if (tcp_pkt->source != single_local_port) {
+          if (get_tcp_source(tcp_pkt) != single_local_port) {
             return false;
           }
         }
         if (active_filters & SINGLE_REMOTE_PORT_FLAG) {
-          if (tcp_pkt->dest != single_remote_port) {
+          if (get_tcp_dest(tcp_pkt) != single_remote_port) {
             return false;
           }
         }
@@ -357,12 +355,12 @@ bool tft_packet_filter_t::match_port(const srsran::unique_byte_buffer_t& pdu)
       case UDP_PROTOCOL:
         udp_pkt = (struct udphdr*)&pdu->msg[sizeof(ipv6hdr)];
         if (active_filters & SINGLE_LOCAL_PORT_FLAG) {
-          if (udp_pkt->source != single_local_port) {
+          if (get_udp_source(udp_pkt) != single_local_port) {
             return false;
           }
         }
         if (active_filters & SINGLE_REMOTE_PORT_FLAG) {
-          if (udp_pkt->dest != single_remote_port) {
+          if (get_udp_dest(udp_pkt) != single_remote_port) {
             return false;
           }
         }
@@ -370,12 +368,12 @@ bool tft_packet_filter_t::match_port(const srsran::unique_byte_buffer_t& pdu)
       case TCP_PROTOCOL:
         tcp_pkt = (struct tcphdr*)&pdu->msg[sizeof(ipv6hdr)];
         if (active_filters & SINGLE_LOCAL_PORT_FLAG) {
-          if (tcp_pkt->source != single_local_port) {
+          if (get_tcp_source(tcp_pkt) != single_local_port) {
             return false;
           }
         }
         if (active_filters & SINGLE_REMOTE_PORT_FLAG) {
-          if (tcp_pkt->dest != single_remote_port) {
+          if (get_tcp_dest(tcp_pkt) != single_remote_port) {
             return false;
           }
         }

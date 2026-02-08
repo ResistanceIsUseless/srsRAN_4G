@@ -80,12 +80,21 @@ endif()
 message(STATUS "SCTP LIBRARIES: " ${SCTP_LIBRARIES})
 message(STATUS "SCTP INCLUDE DIRS: " ${SCTP_INCLUDE_DIRS})
 
-# On macOS without kernel SCTP, make this optional
+# On macOS without kernel SCTP, use a stub library
 if(APPLE AND NOT SCTP_LIBRARIES)
-    message(STATUS "SCTP not found on macOS - some tests will be disabled")
-    set(SCTP_FOUND FALSE)
+    message(STATUS "SCTP not found on macOS - using stub implementation")
+    # The sctp_stub target will be defined in lib/src/common/CMakeLists.txt
+    # We can't reference it yet (it hasn't been built), but we'll set it here
+    # and lib/src/common/CMakeLists.txt will create the actual target
+    set(SCTP_LIBRARIES "sctp_stub")
+    set(SCTP_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/lib/include/srsran/common")
+    set(SCTP_FOUND TRUE)
 else()
     INCLUDE(FindPackageHandleStandardArgs)
     FIND_PACKAGE_HANDLE_STANDARD_ARGS(SCTP DEFAULT_MSG SCTP_LIBRARIES SCTP_INCLUDE_DIRS)
 endif()
-MARK_AS_ADVANCED(SCTP_LIBRARIES SCTP_INCLUDE_DIRS)
+
+# Don't mark as advanced on macOS with stub, since it's a target name not a path
+if(NOT APPLE OR SCTP_LIBRARIES MATCHES "^/")
+    MARK_AS_ADVANCED(SCTP_LIBRARIES SCTP_INCLUDE_DIRS)
+endif()

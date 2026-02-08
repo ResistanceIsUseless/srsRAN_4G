@@ -196,6 +196,19 @@ macOS uses `.dylib`, Linux uses `.so`:
 #endif
 ```
 
+### 16. getopt Argument Parsing Fix
+**Files:** `lib/examples/usrp_capture.c`, `lib/examples/usrp_capture_sync.c`, `lib/examples/usrp_capture_sync_nbiot.c`
+
+Fixed incorrect use of `argv[optind]` instead of `optarg` for option arguments, and added colons to option strings to indicate options that take arguments:
+```c
+// Changed from:
+while ((opt = getopt(argc, argv, "agrnvfoA")) != -1)
+  output_file_name = argv[optind];
+// To:
+while ((opt = getopt(argc, argv, "a:g:r:n:vf:o:A:")) != -1)
+  output_file_name = optarg;
+```
+
 ## Built Tools
 
 The following tools have been successfully built and tested on macOS:
